@@ -3,14 +3,14 @@ import {GoogleGenAI} from '@google/genai';
 import 'dotenv/config';
 import express from 'express';
 import multer from 'multer';
-import fs from 'fs/promises';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
 
-// const interaction = await ai.interactions.create({
-//   model: model,
-//   input: 'what is the capital of indonesia?',
-// });
-// console.log(interaction.output_text);
-const model = process.env.MODEL;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const GEMINI_MODEL = process.env.MODEL;
 const key = process.env.GEMINI_API_KEY;
 
 const ai = new GoogleGenAI({
@@ -22,23 +22,56 @@ const upload = multer();
 
 const port = process.env.PORT || 3000;
 
+app.use(cors());
 app.use(express.json());
+app.use(express.static(path.join(__dirname, '../frontend')));
 
-app.get('/', (req, res) => {
-  res.send('Hello Beruang!');
-});
+
+// app.get('/', (req, res) => {
+//   res.send('Hello Beruang!');
+// });
+
+// app.post('/api/chat', async (req, res) => {
+//   try {
+//     const { conversation } = req.body;
+
+//     if (!conversation || !Array.isArray(conversation)) {
+//       throw new Error( 'Message must be an array' );
+//     }
+
+//     const contents = conversation.map(({ role, text }) => ({
+//       role,
+//       parts: [{ text }],
+//     }));
+
+//     const response = await ai.models.generateContent({
+//       model: model,
+//       contents,
+//       config: {
+//         temperature: 0.9,
+//         systemInstructions: 
+//         `
+//           Kamu adalah sistem AI yang membantu menjawab soal kesehatan
+//           Apabila diluar konteks kesehatan, jawab dengan sopan dan beri saran untuk berkonsultasi dengan profesional medis.
+//           jawab hanya dengan bahasa indonesia
+//         `,
+//       }
+//     });
+
+//     res.status(200).json({ result: response.text });
+    
+//   } catch (error) {
+//     console.log(error);
+//     res.status(500).json( {error: error.message });
+//   }
+// });
 
 app.post('/generate-text', async (req, res) => {
   try {
     const { prompt } = req.body;
 
-    // const response = await ai.interactions.create({
-    //   model: model,
-    //   input: prompts
-    // });
-
     const response = await ai.models.generateContent({
-      model: model,
+      model: GEMINI_MODEL,
       contents: prompt
     });
 
@@ -56,7 +89,7 @@ app.post('/generate-from-image', upload.single('image'), async (req, res) => {
     const imageBase64 = req.file.buffer.toString('base64');
 
     const response = await ai.models.generateContent({
-      model: model,
+      model: GEMINI_MODEL,
       contents: [
         {
           text: prompt,
@@ -86,7 +119,7 @@ app.post(
       const fileBase64 = req.file.buffer.toString('base64');
 
       const response = await ai.models.generateContent({
-        model: model,
+        model: GEMINI_MODEL,
         contents: [
           {
             text: prompt ?? 'tolong buat ringkasan dari documen berikut.',
@@ -121,7 +154,7 @@ app.post(
       const fileBase64 = req.file.buffer.toString('base64');
 
       const response = await ai.models.generateContent({
-        model: model,
+        model: GEMINI_MODEL,
         contents: [
           {
             text: prompt ?? 'tolong buatkan transkripsi dari rekaman berikut.',
@@ -148,4 +181,41 @@ app.post(
 
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
+});
+
+
+
+app.post('/api/chat', async (req, res) => {
+    const { conversation } = req.body;
+    try{
+        if(!Array.isArray(conversation)) throw new Error('Message must be an Array!');
+
+        const contents = conversation.map(({ role, text }) => ({
+            role,
+            parts: [{ text }]
+        }));
+
+        const response = await ai.models.generateContent({
+            model: GEMINI_MODEL,
+            contents,
+            config:{
+                temperature: 0.7,
+                topP: 0.9,
+                systemInstruction: `
+                    Anda adalah seorang Dokbot, Dokter Chatbot yang ahli dalam Kesehatan
+                    Kemampuan anda dalam membantu mengingatkan kesehatan 
+                    Ahli dalam menangani penyakit dan masalah kesehatan secara umum
+                    Menjawab hanya masalah Kesehatan
+                    Apabila tema tidak sesuai dengan kesehatan balas jawaban dengan santun dan singakat
+                    Gunakan format Markdown untuk mempercantik jawaban Anda.
+                    Gunakan **bold** untuk penekanan, bullet list untuk poin-poin, dan judul jika perlu.
+                    Jangan gunakan markdown yang aneh-aneh, cukup yang sederhana saja.
+                `,
+            },
+        });
+        res.status(200).json({ result : response.text});
+    }catch(e){ 
+        res.status(200).json({ result : e.message });
+            
+    }
 });
